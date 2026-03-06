@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tree Editor</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 100vw; height: 100vh; overflow: hidden;
+    background: #0c0c0f; color: #e0e0e0;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    display: flex; flex-direction: column;
+  }
+
+  /* Header */
+  .header {
+    padding: 14px 24px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid #1e1e26; background: #111116; flex-shrink: 0;
+  }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: linear-gradient(135deg, #6ee7b7, #3b82f6);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 700; color: #0c0c0f;
+  }
+  .title { font-weight: 700; font-size: 16px; letter-spacing: 0.02em; }
+  .badge {
+    font-size: 11px; color: #6b7280; background: #1a1a22;
+    padding: 3px 8px; border-radius: 4px; margin-left: 4px;
+  }
+  .header-right { display: flex; gap: 8px; }
+
+  .btn {
+    background: #1a1a22; color: #9ca3af; border: 1px solid #2a2a36;
+    border-radius: 6px; padding: 6px 14px; font-size: 12px;
+    font-family: inherit; cursor: pointer; transition: all .15s;
+  }
+  .btn:hover { background: #22222e; border-color: #3a3a46; }
+  .btn-danger { color: #f87171; }
+  .btn-danger:hover { background: #2a1a1a; border-color: #f87171; }
+  .btn-primary {
+    background: #1d4ed8; color: #fff; font-weight: 600; min-width: 120px;
+    border-color: #2563eb;
+  }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-copied { background: #065f46 !important; border-color: #10b981 !important; }
+
+  /* Help */
+  .helpbar {
+    padding: 8px 24px; font-size: 11px; color: #6b7280;
+    display: flex; gap: 24px; background: #0e0e13;
+    border-bottom: 1px solid #1a1a22; flex-shrink: 0;
+  }
+  kbd {
+    background: #1a1a22; border: 1px solid #2a2a36;
+    border-radius: 3px; padding: 1px 5px; font-size: 10px; font-family: inherit;
+  }
+
+  /* Main area */
+  .main { flex: 1; display: flex; overflow: hidden; }
+
+  /* Canvas */
+  .canvas-wrap { flex: 1; position: relative; overflow: hidden; }
+  .grid-bg {
+    position: absolute; inset: 0;
+    background-image: radial-gradient(circle, #1a1a24 1px, transparent 1px);
+    background-size: 24px 24px; opacity: .5; pointer-events: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Output panel */
+  .output-panel {
+    width: 240px; flex-shrink: 0; background: #111116;
+    border-left: 1px solid #1e1e26; display: flex; flex-direction: column;
+    padding: 14px; gap: 10px;
+  }
+  .output-header {
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .output-label {
+    font-size: 11px; font-weight: 600; color: #6b7280;
+    text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .copy-icon-btn {
+    background: #1a1a22; color: #6b7280; border: 1px solid #2a2a36;
+    border-radius: 5px; padding: 4px 8px; font-size: 11px;
+    font-family: inherit; cursor: pointer; transition: all .15s;
+    display: flex; align-items: center; gap: 4px;
+  }
+  .copy-icon-btn:hover { background: #22222e; border-color: #3a3a46; color: #9ca3af; }
+  .copy-icon-btn.copied { background: #065f46; border-color: #10b981; color: #6ee7b7; }
+  .output-textarea {
+    flex: 1; background: #0a0a0e; color: #a5f3c4;
+    border: 1px solid #1e1e26; border-radius: 6px;
+    padding: 10px 12px; font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; line-height: 1.6; resize: none; outline: none;
+  }
+  .output-textarea:focus { border-color: #2a2a3a; }
+  .output-textarea::placeholder { color: #3a3a46; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo">T</div>
+    <span class="title">Tree Editor</span>
+    <span class="badge" id="badge">N=1</span>
+  </div>
+  <div class="header-right">
+    <button class="btn" onclick="autoLayout()">整列</button>
+    <button class="btn btn-danger" onclick="resetTree()">リセット</button>
+    <button class="btn btn-primary" id="genBtn" onclick="generateInput()">入力生成</button>
+  </div>
+</div>
+
+<div class="helpbar">
+  <span><kbd>Click</kbd> 子ノード追加</span>
+  <span><kbd>Ctrl+Click</kbd> ノード削除</span>
+  <span><kbd>Drag</kbd> ノード移動</span>
+  <span><kbd>Scroll</kbd> 拡大縮小</span>
+  <span><kbd>背景Drag</kbd> スクロール</span>
+</div>
+
+<div class="main">
+<div class="canvas-wrap">
+  <div class="grid-bg"></div>
+  <canvas id="c"></canvas>
+</div>
+<div class="output-panel">
+  <div class="output-header">
+    <div class="output-label">Generated Input</div>
+    <button class="copy-icon-btn" id="copyBtn" onclick="copyOutput()">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <span id="copyLabel">Copy</span>
+    </button>
+  </div>
+  <textarea class="output-textarea" id="outputArea" readonly placeholder="「入力生成」ボタンを押すとここに表示されます"></textarea>
+</div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+// --- State ---
+let nextId = 2;
+let nodes = [{ id: 1, x: 0, y: 0 }];
+let edges = [];
+let camera = { x: 0, y: 0, zoom: 1 };
+
+const NODE_R = 24;
+const LEVEL_H = 90;
+const SIBLING_GAP = 60;
+
+// Interaction state
+let draggingNode = null;
+let dragOffX = 0, dragOffY = 0;
+let panning = false;
+let panStartX = 0, panStartY = 0, camStartX = 0, camStartY = 0;
+let hoveredNode = null;
+let didDrag = false;
+let clickStartTime = 0;
+
+// --- Helpers ---
+function nodeById(id) { return nodes.find(n => n.id === id); }
+function childrenOf(id) { return edges.filter(e => e.from === id).map(e => e.to); }
+function parentOf(id) { const e = edges.find(e => e.to === id); return e ? e.from : null; }
+function rootId() {
+  const hasParent = new Set(edges.map(e => e.to));
+  const r = nodes.find(n => !hasParent.has(n.id));
+  return r ? r.id : nodes[0]?.id;
+}
+
+function getDescendants(id) {
+  const res = [id];
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop();
+    childrenOf(cur).forEach(c => { res.push(c); stack.push(c); });
+  }
+  return res;
+}
+
+function subtreeWidth(id) {
+  const ch = childrenOf(id);
+  if (ch.length === 0) return SIBLING_GAP;
+  return ch.reduce((s, c) => s + subtreeWidth(c), 0);
+}
+
+function computeAutoLayout() {
+  const pos = {};
+  const rid = rootId();
+  if (rid == null) return pos;
+
+  function assign(id, x, depth) {
+    pos[id] = { x, y: depth * LEVEL_H };
+    const ch = childrenOf(id);
+    const w = subtreeWidth(id);
+    let cx = x - w / 2;
+    ch.forEach(c => {
+      const cw = subtreeWidth(c);
+      assign(c, cx + cw / 2, depth + 1);
+      cx += cw;
+    });
+  }
+  assign(rid, 0, 0);
+  return pos;
+}
+
+function autoLayout() {
+  const pos = computeAutoLayout();
+  nodes.forEach(n => {
+    if (pos[n.id]) { n.x = pos[n.id].x; n.y = pos[n.id].y; }
+  });
+  centerCamera();
+  draw();
+}
+
+function centerCamera() {
+  if (!nodes.length) return;
+  let sx = 0, sy = 0;
+  nodes.forEach(n => { sx += n.x; sy += n.y; });
+  camera.x = sx / nodes.length;
+  camera.y = sy / nodes.length;
+}
+
+function resetTree() {
+  nextId = 2;
+  nodes = [{ id: 1, x: 0, y: 0 }];
+  edges = [];
+  camera = { x: 0, y: 0, zoom: 1 };
+  updateBadge();
+  draw();
+}
+
+function updateBadge() {
+  document.getElementById('badge').textContent = `N=${nodes.length}`;
+}
+
+// --- Coordinate transforms ---
+function screenToWorld(sx, sy) {
+  const rect = canvas.getBoundingClientRect();
+  const cx = rect.width / 2;
+  const cy = rect.height / 2;
+  return {
+    x: (sx - cx) / camera.zoom + camera.x,
+    y: (sy - cy) / camera.zoom + camera.y,
+  };
+}
+
+function worldToScreen(wx, wy) {
+  const rect = canvas.getBoundingClientRect();
+  const cx = rect.width / 2;
+  const cy = rect.height / 2;
+  return {
+    x: (wx - camera.x) * camera.zoom + cx,
+    y: (wy - camera.y) * camera.zoom + cy,
+  };
+}
+
+function hitTest(wx, wy) {
+  // Reverse order so top-drawn nodes are hit first
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i];
+    const dx = n.x - wx, dy = n.y - wy;
+    if (dx * dx + dy * dy <= NODE_R * NODE_R) return n;
+  }
+  return null;
+}
+
+// --- Drawing ---
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = rect.height + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+
+function draw() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(camera.zoom, camera.zoom);
+  ctx.translate(-camera.x, -camera.y);
+
+  const rid = rootId();
+
+  // Build id -> display label map
+  const idMap = {};
+  nodes.forEach((n, i) => idMap[n.id] = i + 1);
+
+  // Edges
+  edges.forEach(e => {
+    const from = nodeById(e.from);
+    const to = nodeById(e.to);
+    if (!from || !to) return;
+    const midY = (from.y + to.y) / 2;
+
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y + NODE_R);
+    ctx.bezierCurveTo(from.x, midY, to.x, midY, to.x, to.y - NODE_R);
+
+    const grad = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+    grad.addColorStop(0, 'rgba(110,231,183,0.55)');
+    grad.addColorStop(1, 'rgba(59,130,246,0.3)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  // Nodes
+  nodes.forEach(n => {
+    const isRoot = n.id === rid;
+    const isHover = hoveredNode === n.id;
+
+    // Hover ring
+    if (isHover) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, NODE_R + 7, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(110,231,183,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Glow
+    if (isHover) {
+      ctx.save();
+      ctx.shadowColor = isRoot ? '#6ee7b7' : '#60a5fa';
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, NODE_R, 0, Math.PI * 2);
+      ctx.fillStyle = 'transparent';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Circle
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, NODE_R, 0, Math.PI * 2);
+    ctx.fillStyle = isRoot ? '#1a2e3a' : '#16161e';
+    ctx.fill();
+    ctx.strokeStyle = isRoot ? '#6ee7b7' : isHover ? '#60a5fa' : '#2a2a36';
+    ctx.lineWidth = isRoot ? 2.5 : isHover ? 2 : 1.5;
+    ctx.stroke();
+
+    // Label
+    ctx.fillStyle = isRoot ? '#6ee7b7' : '#d1d5db';
+    ctx.font = '600 13px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(idMap[n.id], n.x, n.y);
+  });
+
+  ctx.restore();
+}
+
+// --- Events ---
+canvas.addEventListener('mousedown', e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const wp = screenToWorld(mx, my);
+  const hit = hitTest(wp.x, wp.y);
+
+  didDrag = false;
+  clickStartTime = Date.now();
+
+  if (hit) {
+    draggingNode = hit;
+    dragOffX = hit.x - wp.x;
+    dragOffY = hit.y - wp.y;
+  } else {
+    panning = true;
+    panStartX = e.clientX;
+    panStartY = e.clientY;
+    camStartX = camera.x;
+    camStartY = camera.y;
+    canvas.style.cursor = 'grabbing';
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+
+  if (draggingNode) {
+    didDrag = true;
+    const wp = screenToWorld(mx, my);
+    draggingNode.x = wp.x + dragOffX;
+    draggingNode.y = wp.y + dragOffY;
+    draw();
+    return;
+  }
+
+  if (panning) {
+    didDrag = true;
+    const dx = e.clientX - panStartX;
+    const dy = e.clientY - panStartY;
+    camera.x = camStartX - dx / camera.zoom;
+    camera.y = camStartY - dy / camera.zoom;
+    draw();
+    return;
+  }
+
+  // Hover
+  const wp = screenToWorld(mx, my);
+  const hit = hitTest(wp.x, wp.y);
+  const newHov = hit ? hit.id : null;
+  if (newHov !== hoveredNode) {
+    hoveredNode = newHov;
+    canvas.style.cursor = hoveredNode ? 'pointer' : 'default';
+    draw();
+  }
+});
+
+canvas.addEventListener('mouseup', e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const wp = screenToWorld(mx, my);
+
+  if (draggingNode && !didDrag && Date.now() - clickStartTime < 300) {
+    const hit = draggingNode;
+    if (e.ctrlKey || e.metaKey) {
+      // Delete
+      if (nodes.length > 1) {
+        const descs = new Set(getDescendants(hit.id));
+        nodes = nodes.filter(n => !descs.has(n.id));
+        edges = edges.filter(ed => !descs.has(ed.from) && !descs.has(ed.to));
+        updateBadge();
+      }
+    } else {
+      // Add child
+      const newNode = { id: nextId++, x: hit.x, y: hit.y + LEVEL_H };
+      nodes.push(newNode);
+      edges.push({ from: hit.id, to: newNode.id });
+
+      // Auto-space siblings
+      const siblings = childrenOf(hit.id);
+      if (siblings.length > 1) {
+        const totalW = (siblings.length - 1) * SIBLING_GAP;
+        siblings.forEach((sid, i) => {
+          const sn = nodeById(sid);
+          if (sn) sn.x = hit.x - totalW / 2 + i * SIBLING_GAP;
+        });
+      }
+      updateBadge();
+    }
+  }
+
+  draggingNode = null;
+  panning = false;
+  canvas.style.cursor = hoveredNode ? 'pointer' : 'default';
+  draw();
+});
+
+canvas.addEventListener('mouseleave', () => {
+  draggingNode = null;
+  panning = false;
+  hoveredNode = null;
+  canvas.style.cursor = 'default';
+  draw();
+});
+
+// Zoom
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+
+  // Get world point under mouse before zoom
+  const wp = screenToWorld(mx, my);
+
+  const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+  camera.zoom = Math.max(0.15, Math.min(5, camera.zoom * factor));
+
+  // After zoom, adjust camera so same world point stays under mouse
+  const cx = rect.width / 2, cy = rect.height / 2;
+  camera.x = wp.x - (mx - cx) / camera.zoom;
+  camera.y = wp.y - (my - cy) / camera.zoom;
+
+  draw();
+}, { passive: false });
+
+// Generate input
+function generateInput() {
+  const idMap = {};
+  nodes.forEach((n, i) => idMap[n.id] = i + 1);
+  const n = nodes.length;
+  const lines = [`${n} ${n - 1}`];
+  edges.forEach(e => {
+    lines.push(`${idMap[e.from]} ${idMap[e.to]}`);
+  });
+  const text = lines.join('\n');
+  document.getElementById('outputArea').value = text;
+
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('genBtn');
+    btn.textContent = '✓ コピー済';
+    btn.classList.add('btn-copied');
+    setTimeout(() => {
+      btn.textContent = '入力生成';
+      btn.classList.remove('btn-copied');
+    }, 1800);
+  });
+}
+
+function copyOutput() {
+  const text = document.getElementById('outputArea').value;
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copyBtn');
+    const label = document.getElementById('copyLabel');
+    label.textContent = '✓ Copied';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      label.textContent = 'Copy';
+      btn.classList.remove('copied');
+    }, 1800);
+  });
+}
+
+// Init
+window.addEventListener('resize', resize);
+resize();
+autoLayout();
+</script>
+</body>
+</html>
